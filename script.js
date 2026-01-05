@@ -1,12 +1,13 @@
 /* ============================================
-   DOCUMENT READY & INITIALIZATION
+   INITIALIZATION
    ============================================ */
 
-document.addEventListener('DOMContentLoaded', function() {
+   document.addEventListener('DOMContentLoaded', function() {
     initializeMenuToggle();
     initializeScrollTop();
     initializeNavigation();
     initializeFormValidation();
+    initializeScrollAnimations();
 });
 
 /* ============================================
@@ -17,19 +18,27 @@ function initializeMenuToggle() {
     const menuToggle = document.getElementById('menuToggle');
     const navMenu = document.getElementById('navMenu');
 
-    if (menuToggle) {
-        menuToggle.addEventListener('click', function() {
+    if (menuToggle && navMenu) {
+        menuToggle.addEventListener('click', function(e) {
+            e.stopPropagation();
             navMenu.classList.toggle('active');
         });
-    }
 
-    // Close menu when a link is clicked
-    const navLinks = document.querySelectorAll('.nav-menu a');
-    navLinks.forEach(link => {
-        link.addEventListener('click', function() {
-            navMenu.classList.remove('active');
+        // Close menu when link is clicked
+        const navLinks = navMenu.querySelectorAll('a');
+        navLinks.forEach(link => {
+            link.addEventListener('click', function() {
+                navMenu.classList.remove('active');
+            });
         });
-    });
+
+        // Close menu when clicking outside
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('.navbar')) {
+                navMenu.classList.remove('active');
+            }
+        });
+    }
 }
 
 /* ============================================
@@ -37,27 +46,48 @@ function initializeMenuToggle() {
    ============================================ */
 
 function initializeNavigation() {
-    const sections = document.querySelectorAll('section[id]');
     const navLinks = document.querySelectorAll('.nav-menu a');
+    
+    // Add smooth scroll behavior
+    navLinks.forEach(link => {
+        link.addEventListener('click', function(e) {
+            const href = this.getAttribute('href');
+            if (href.startsWith('#')) {
+                e.preventDefault();
+                const target = document.querySelector(href);
+                if (target) {
+                    target.scrollIntoView({ behavior: 'smooth' });
+                    updateActiveLink(href);
+                }
+            }
+        });
+    });
 
+    // Update active link on scroll
     window.addEventListener('scroll', () => {
         let current = '';
+        const sections = document.querySelectorAll('section[id]');
 
         sections.forEach(section => {
             const sectionTop = section.offsetTop;
             const sectionHeight = section.clientHeight;
 
-            if (pageYOffset >= sectionTop - 200) {
-                current = section.getAttribute('id');
+            if (window.pageYOffset >= sectionTop - 200) {
+                current = '#' + section.getAttribute('id');
             }
         });
 
-        navLinks.forEach(link => {
-            link.classList.remove('active');
-            if (link.getAttribute('href').slice(1) === current) {
-                link.classList.add('active');
-            }
-        });
+        updateActiveLink(current);
+    });
+}
+
+function updateActiveLink(current) {
+    const navLinks = document.querySelectorAll('.nav-menu a');
+    navLinks.forEach(link => {
+        link.classList.remove('active');
+        if (link.getAttribute('href') === current) {
+            link.classList.add('active');
+        }
     });
 }
 
@@ -68,13 +98,17 @@ function initializeNavigation() {
 function initializeScrollTop() {
     const scrollTop = document.getElementById('scrollTop');
 
-    window.addEventListener('scroll', function() {
-        if (window.pageYOffset > 300) {
-            scrollTop.classList.add('show');
-        } else {
-            scrollTop.classList.remove('show');
-        }
-    });
+    if (scrollTop) {
+        window.addEventListener('scroll', () => {
+            if (window.pageYOffset > 300) {
+                scrollTop.classList.add('show');
+            } else {
+                scrollTop.classList.remove('show');
+            }
+        });
+
+        scrollTop.addEventListener('click', scrollToTop);
+    }
 }
 
 function scrollToTop() {
@@ -85,104 +119,194 @@ function scrollToTop() {
 }
 
 /* ============================================
-   FORM VALIDATION & WHATSAPP INTEGRATION
+   FORM VALIDATION & SUBMISSION
    ============================================ */
 
 function initializeFormValidation() {
-    const complaintText = document.getElementById('complaintText');
+    const contactForm = document.getElementById('contactForm');
 
-    if (complaintText) {
-        complaintText.addEventListener('input', function() {
-            // Clear any previous messages
-            const complaintMessage = document.getElementById('complaintMessage');
-            if (complaintMessage) {
-                complaintMessage.classList.remove('success');
-            }
-        });
+    if (contactForm) {
+        contactForm.addEventListener('submit', handleFormSubmit);
     }
 }
 
-function sendWhatsApp() {
-    const complaintText = document.getElementById('complaintText');
-    const complaintMessage = document.getElementById('complaintMessage');
+function handleFormSubmit(e) {
+    e.preventDefault();
 
-    // Validate input
-    if (!complaintText.value.trim()) {
-        showMessage('Please enter your concern or suggestion', false);
-        complaintText.focus();
+    // Get form values
+    const name = document.getElementById('name').value.trim();
+    const email = document.getElementById('email').value.trim();
+    const phone = document.getElementById('phone').value.trim();
+    const subject = document.getElementById('subject').value.trim();
+    const message = document.getElementById('message').value.trim();
+
+    // Clear previous errors
+    clearFormErrors();
+
+    // Validate form
+    let isValid = true;
+
+    if (!name || name.length < 2) {
+        showFormError('nameError', 'Please enter a valid name');
+        isValid = false;
+    }
+
+    if (!isValidEmail(email)) {
+        showFormError('emailError', 'Please enter a valid email');
+        isValid = false;
+    }
+
+    if (!isValidPhone(phone)) {
+        showFormError('phoneError', 'Please enter a valid phone number');
+        isValid = false;
+    }
+
+    if (!subject) {
+        showFormError('subjectError', 'Please select a subject');
+        isValid = false;
+    }
+
+    if (!message || message.length < 10) {
+        showFormError('messageError', 'Message must be at least 10 characters');
+        isValid = false;
+    }
+
+    if (!isValid) {
         return;
     }
 
-    // Validate minimum length
-    if (complaintText.value.trim().length < 10) {
-        showMessage('Please provide at least 10 characters', false);
-        complaintText.focus();
-        return;
-    }
-
-    // Get the message
-    const message = complaintText.value.trim();
+    // Prepare WhatsApp message
+    const formattedMessage = formatWhatsAppMessage(name, email, phone, subject, message);
     
-    // Format the message with context
-    const formattedMessage = `*CONCERN/SUGGESTION FROM WEBSITE*%0A%0A${encodeURIComponent(message)}%0A%0A----%0ASubmitted via official website`;
-
-    // Replace with actual WhatsApp number - UPDATE THIS WITH REAL CONTACT
-    const whatsappNumber = '919999999999'; // Format: country code + number without +
-    
-    // Create WhatsApp URL
+    // WhatsApp number (UPDATE THIS WITH ACTUAL NUMBER)
+    const whatsappNumber = '+919921524408';
     const whatsappURL = `https://wa.me/${whatsappNumber}?text=${formattedMessage}`;
 
-    // Open WhatsApp
     try {
         window.open(whatsappURL, '_blank');
         
-        // Clear form and show success message
         setTimeout(() => {
-            complaintText.value = '';
-            showMessage('Your concern has been sent successfully via WhatsApp!', true);
+            showFormSuccess('Message sent successfully! Thank you for reaching out.');
+            document.getElementById('contactForm').reset();
             
             // Scroll to message
-            complaintMessage.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            
-            // Hide message after 5 seconds
-            setTimeout(() => {
-                complaintMessage.classList.remove('success');
-            }, 5000);
+            const formMessage = document.getElementById('formMessage');
+            formMessage.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }, 500);
     } catch (error) {
-        showMessage('Error opening WhatsApp. Please try again.', false);
+        showFormMessage('Error opening WhatsApp. Please try again.', 'error');
         console.error('WhatsApp error:', error);
     }
 }
 
-function showMessage(text, isSuccess) {
-    const complaintMessage = document.getElementById('complaintMessage');
-    
-    complaintMessage.textContent = text;
-    
-    if (isSuccess) {
-        complaintMessage.classList.add('success');
-        complaintMessage.style.backgroundColor = '#d4edda';
-        complaintMessage.style.color = '#155724';
-        complaintMessage.style.borderColor = '#c3e6cb';
-        complaintMessage.style.border = '1px solid #c3e6cb';
-    } else {
-        complaintMessage.classList.remove('success');
-        complaintMessage.style.backgroundColor = '#f8d7da';
-        complaintMessage.style.color = '#721c24';
-        complaintMessage.style.borderColor = '#f5c6cb';
-        complaintMessage.style.border = '1px solid #f5c6cb';
+function formatWhatsAppMessage(name, email, phone, subject, message) {
+    const msg = `*NEW CONTACT FORM SUBMISSION*%0A%0A*Name:* ${encodeURIComponent(name)}%0A*Email:* ${encodeURIComponent(email)}%0A*Phone:* ${encodeURIComponent(phone)}%0A*Subject:* ${encodeURIComponent(subject)}%0A%0A*Message:%0A${encodeURIComponent(message)}%0A%0A----%0ASubmitted via official website`;
+    return msg;
+}
+
+function isValidEmail(email) {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return emailRegex.test(email);
+}
+
+function isValidPhone(phone) {
+    const phoneRegex = /^[0-9\s\-\+\(\)]{10,}$/;
+    return phoneRegex.test(phone);
+}
+
+function showFormError(fieldId, message) {
+    const errorElement = document.getElementById(fieldId);
+    if (errorElement) {
+        errorElement.textContent = message;
+        errorElement.style.display = 'block';
     }
-    
-    complaintMessage.style.display = 'block';
-    complaintMessage.style.padding = '15px';
-    complaintMessage.style.borderRadius = '8px';
-    complaintMessage.style.marginTop = '20px';
-    complaintMessage.style.fontWeight = '600';
+}
+
+function clearFormErrors() {
+    const errorElements = document.querySelectorAll('.form-error');
+    errorElements.forEach(el => {
+        el.textContent = '';
+        el.style.display = 'none';
+    });
+}
+
+function showFormSuccess(message) {
+    showFormMessage(message, 'success');
+}
+
+function showFormMessage(message, type) {
+    const messageElement = document.getElementById('formMessage');
+    if (messageElement) {
+        messageElement.textContent = message;
+        messageElement.className = `form-message ${type}`;
+        
+        setTimeout(() => {
+            messageElement.className = 'form-message';
+            messageElement.textContent = '';
+        }, 5000);
+    }
 }
 
 /* ============================================
-   SMOOTH SCROLL ENHANCEMENT
+   SCROLL ANIMATIONS
+   ============================================ */
+
+function initializeScrollAnimations() {
+    const observerOptions = {
+        threshold: 0.1,
+        rootMargin: '0px 0px -50px 0px'
+    };
+
+    const observer = new IntersectionObserver(function(entries) {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                entry.target.style.animation = 'fadeInUp 0.6s ease forwards';
+                observer.unobserve(entry.target);
+            }
+        });
+    }, observerOptions);
+
+    // Observe animation targets
+    const animationTargets = document.querySelectorAll(
+        '.vision-card, .achievement-card, .gallery-item, .info-card'
+    );
+    
+    animationTargets.forEach((target, index) => {
+        target.style.opacity = '0';
+        target.style.animationDelay = `${index * 0.1}s`;
+        observer.observe(target);
+    });
+}
+
+/* ============================================
+   IMAGE LAZY LOADING
+   ============================================ */
+
+function initializeLazyLoading() {
+    if ('IntersectionObserver' in window) {
+        const imageObserver = new IntersectionObserver((entries, observer) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    const img = entry.target;
+                    if (img.dataset.src) {
+                        img.src = img.dataset.src;
+                        img.removeAttribute('data-src');
+                    }
+                    img.classList.add('loaded');
+                    observer.unobserve(img);
+                }
+            });
+        });
+
+        const images = document.querySelectorAll('img[data-src]');
+        images.forEach(img => imageObserver.observe(img));
+    }
+}
+
+document.addEventListener('DOMContentLoaded', initializeLazyLoading);
+
+/* ============================================
+   SMOOTH SCROLL FOR ALL ANCHOR LINKS
    ============================================ */
 
 document.querySelectorAll('a[href^="#"]').forEach(anchor => {
@@ -195,180 +319,87 @@ document.querySelectorAll('a[href^="#"]').forEach(anchor => {
         
         const targetElement = document.querySelector(href);
         if (targetElement) {
-            const offsetTop = targetElement.offsetTop - 80; // Adjust for navbar height
-            window.scrollTo({
-                top: offsetTop,
-                behavior: 'smooth'
+            targetElement.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start'
             });
+            updateActiveLink(href);
         }
     });
 });
 
 /* ============================================
-   GALLERY HOVER EFFECTS ENHANCEMENT
+   FORM INPUT FOCUS EFFECTS
    ============================================ */
 
-document.addEventListener('DOMContentLoaded', function() {
-    const galleryItems = document.querySelectorAll('.gallery-item');
+document.querySelectorAll('input, textarea, select').forEach(input => {
+    input.addEventListener('focus', function() {
+        this.parentElement.style.transform = 'translateY(-2px)';
+    });
 
-    galleryItems.forEach(item => {
-        item.addEventListener('mouseenter', function() {
-            this.style.transform = 'scale(1.05)';
-            this.style.transition = 'all 0.3s ease';
-        });
-
-        item.addEventListener('mouseleave', function() {
-            this.style.transform = 'scale(1)';
-        });
+    input.addEventListener('blur', function() {
+        this.parentElement.style.transform = 'translateY(0)';
     });
 });
 
 /* ============================================
-   LAZY LOADING FOR IMAGES (WHEN IMAGES ARE ADDED)
+   PREVENT DOUBLE FORM SUBMISSION
    ============================================ */
 
-// This function will work once you add actual images
-function initializeLazyLoading() {
-    if ('IntersectionObserver' in window) {
-        const imageObserver = new IntersectionObserver((entries, observer) => {
-            entries.forEach(entry => {
-                if (entry.isIntersecting) {
-                    const img = entry.target;
-                    img.src = img.dataset.src;
-                    img.classList.add('loaded');
-                    observer.unobserve(img);
-                }
-            });
-        });
+let isFormSubmitting = false;
 
-        const images = document.querySelectorAll('img[data-src]');
-        images.forEach(img => imageObserver.observe(img));
-    }
-}
-
-// Call when DOM is ready
-document.addEventListener('DOMContentLoaded', initializeLazyLoading);
-
-/* ============================================
-   ANIMATION ON SCROLL
-   ============================================ */
-
-function initializeScrollAnimations() {
-    const observerOptions = {
-        threshold: 0.1,
-        rootMargin: '0px 0px -100px 0px'
-    };
-
-    const observer = new IntersectionObserver(function(entries) {
-        entries.forEach(entry => {
-            if (entry.isIntersecting) {
-                entry.target.style.opacity = '1';
-                entry.target.style.transform = 'translateY(0)';
-            }
-        });
-    }, observerOptions);
-
-    // Observe all cards
-    const cards = document.querySelectorAll('.vision-card, .achievement-card, .gallery-item, .about-card');
-    cards.forEach(card => {
-        card.style.opacity = '0';
-        card.style.transform = 'translateY(20px)';
-        card.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
-        observer.observe(card);
-    });
-}
-
-document.addEventListener('DOMContentLoaded', initializeScrollAnimations);
-
-/* ============================================
-   FORM ENHANCEMENT - PREVENT MULTIPLE SUBMISSIONS
-   ============================================ */
-
-let isSubmitting = false;
-
-function sendWhatsApp() {
-    if (isSubmitting) {
-        return; // Prevent multiple submissions
-    }
-
-    const complaintText = document.getElementById('complaintText');
-    const complaintMessage = document.getElementById('complaintMessage');
-
-    // Validate input
-    if (!complaintText.value.trim()) {
-        showMessage('Please enter your concern or suggestion', false);
-        complaintText.focus();
+const originalHandleFormSubmit = handleFormSubmit;
+handleFormSubmit = function(e) {
+    if (isFormSubmitting) {
+        e.preventDefault();
         return;
     }
 
-    // Validate minimum length
-    if (complaintText.value.trim().length < 10) {
-        showMessage('Please provide at least 10 characters', false);
-        complaintText.focus();
-        return;
-    }
-
-    isSubmitting = true;
-
-    // Get the message
-    const message = complaintText.value.trim();
+    isFormSubmitting = true;
+    originalHandleFormSubmit(e);
     
-    // Format the message with context
-    const formattedMessage = `*CONCERN/SUGGESTION FROM WEBSITE*%0A%0A${encodeURIComponent(message)}%0A%0A----%0ASubmitted via official website`;
-
-    // UPDATE THIS WITH ACTUAL WHATSAPP NUMBER
-    // Format: country code + number without + (e.g., 919999999999 for +91 9999999999)
-    const whatsappNumber = '919999999999';
-    
-    // Create WhatsApp URL
-    const whatsappURL = `https://wa.me/${whatsappNumber}?text=${formattedMessage}`;
-
-    // Open WhatsApp
-    try {
-        window.open(whatsappURL, '_blank');
-        
-        // Clear form and show success message
-        setTimeout(() => {
-            complaintText.value = '';
-            showMessage('Your concern has been sent successfully via WhatsApp!', true);
-            
-            // Scroll to message
-            complaintMessage.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            
-            // Hide message after 5 seconds
-            setTimeout(() => {
-                complaintMessage.classList.remove('success');
-                isSubmitting = false;
-            }, 5000);
-        }, 500);
-    } catch (error) {
-        showMessage('Error opening WhatsApp. Please try again.', false);
-        console.error('WhatsApp error:', error);
-        isSubmitting = false;
-    }
-}
+    setTimeout(() => {
+        isFormSubmitting = false;
+    }, 2000);
+};
 
 /* ============================================
    WINDOW RESIZE HANDLING
    ============================================ */
 
 let resizeTimer;
-
 window.addEventListener('resize', function() {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(function() {
-        // Adjust any responsive elements if needed
         const navMenu = document.getElementById('navMenu');
-        if (window.innerWidth > 768 && navMenu.classList.contains('active')) {
+        if (window.innerWidth > 768 && navMenu && navMenu.classList.contains('active')) {
             navMenu.classList.remove('active');
         }
     }, 250);
 });
 
 /* ============================================
-   PERFORMANCE OPTIMIZATION - DEBOUNCE SCROLL
+   PAGE LOAD PERFORMANCE
    ============================================ */
 
+// Optimize paint performance
+if ('requestIdleCallback' in window) {
+    requestIdleCallback(() => {
+        // Defer non-critical initialization
+        const galleryItems = document.querySelectorAll('.gallery-item');
+        galleryItems.forEach(item => {
+            item.addEventListener('mouseover', function() {
+                // Lazy load on hover
+            });
+        });
+    });
+}
+
+/* ============================================
+   UTILITY FUNCTIONS
+   ============================================ */
+
+// Debounce function for scroll events
 function debounce(func, wait) {
     let timeout;
     return function executedFunction(...args) {
@@ -381,9 +412,47 @@ function debounce(func, wait) {
     };
 }
 
-// Apply debounce to scroll event if needed
-const scrollHandler = debounce(function() {
-    // Handle scroll events
-}, 100);
+// Throttle function
+function throttle(func, wait) {
+    let timeout;
+    return function executedFunction(...args) {
+        if (!timeout) {
+            func(...args);
+            timeout = setTimeout(() => {
+                timeout = null;
+            }, wait);
+        }
+    };
+}
 
-window.addEventListener('scroll', scrollHandler);
+/* ============================================
+   ACCESSIBILITY ENHANCEMENTS
+   ============================================ */
+
+// Add keyboard navigation support
+document.addEventListener('keydown', function(e) {
+    // Close mobile menu on Escape
+    if (e.key === 'Escape') {
+        const navMenu = document.getElementById('navMenu');
+        if (navMenu && navMenu.classList.contains('active')) {
+            navMenu.classList.remove('active');
+        }
+    }
+
+    // Scroll to top on Home key
+    if (e.key === 'Home') {
+        scrollToTop();
+    }
+});
+
+/* ============================================
+   PERFORMANCE MONITORING
+   ============================================ */
+
+if (window.performance && window.performance.timing) {
+    window.addEventListener('load', () => {
+        const perfData = window.performance.timing;
+        const pageLoadTime = perfData.loadEventEnd - perfData.navigationStart;
+        console.log('Page load time:', pageLoadTime, 'ms');
+    });
+}
